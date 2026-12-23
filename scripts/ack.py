@@ -170,10 +170,8 @@ def classify(text, queue_ahead=0):
     can_do = feasibility
     if category == "complex" and status not in ("cannot", "needs_info"):
         can_do = f"{feasibility}，这是个大活"
-    ack_text = (
-        f"收到。当前排队数量：{ahead} 个。预计等待时间：{wait}。"
-        f"是否可做：{can_do}。"
-    )
+    # 2026-12-23 user rule: ack shows only the queue count.
+    ack_text = f"收到。当前排队数量：{ahead} 个。"
     return category, ack_text
 
 
@@ -200,10 +198,12 @@ def build_ack_card(ack_text, feasibility=None):
     feasibility: can=green, can_try=turquoise, needs_info=orange,
     cannot=red. Falls back to showing the whole text if parsing fails.
     """
-    m = re.search(
+    m = re.search(r"当前排队数量：(.+?)。?\s*$", ack_text or "")
+    if m and "预计等待时间" not in (ack_text or ""):
+        queue_count, wait, can_do = m.group(1).strip(), "", ""
+    elif (m := re.search(
         r"当前排队数量：(.+?)。预计等待时间：(.+?)。是否可做：(.+?)。?\s*$",
-        ack_text or "")
-    if m:
+        ack_text or "")):
         queue_count, wait, can_do = (g.strip() for g in m.groups())
     else:
         # Pre-19:53 ack_text format, kept so old queued records still
@@ -232,13 +232,10 @@ def build_ack_card(ack_text, feasibility=None):
         "needs_info": ("⚠️ 已收到，需要补充信息", "orange", "❓"),
         "cannot": ("🚫 这个做不到", "red", "⛔"),
     }.get(feasibility, ("⚡ 已收到，马上处理", "green", "✅"))
+    # 2026-12-23 user rule: only the queue count field.
     fields = [
-        {"is_short": True, "text": {"tag": "lark_md",
-         "content": f"🧾 **当前排队数量**\n{queue_count}"}},
-        {"is_short": True, "text": {"tag": "lark_md",
-         "content": f"⏱️ **预计等待时间**\n{wait}"}},
         {"is_short": False, "text": {"tag": "lark_md",
-         "content": f"{icon} **是否可做**\n{can_do}"}},
+         "content": f"🧾 **当前排队数量**\n{queue_count}"}},
     ]
     return {
         "config": {"wide_screen_mode": True},
